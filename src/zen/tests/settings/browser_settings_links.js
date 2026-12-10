@@ -43,3 +43,29 @@ add_task(async function test_links_pane() {
   gZenSpaceRoutingManager.saveRoutes();
   await BrowserTestUtils.closeWindow(win);
 });
+
+add_task(async function test_glance_contextmenu_toggle() {
+  const pref = "zen.glance.enable-contextmenu-search";
+  const original = Services.prefs.getBoolPref(pref, true);
+
+  const win = await openSettingsWindow(() => ZenSettings.open("links"));
+  const toggle = toggleFor(win, pref);
+  ok(toggle, "Glance context-menu toggle exists in the Links pane");
+  is(toggle.pressed, original, "Toggle reflects the current pref value");
+
+  await clickToggle(toggle);
+  is(
+    Services.prefs.getBoolPref(pref, true),
+    !original,
+    "Clicking the toggle flips the pref"
+  );
+
+  await clickToggle(toggle);
+  is(
+    Services.prefs.getBoolPref(pref, true),
+    original,
+    "Clicking the toggle again restores the pref"
+  );
+
+  await BrowserTestUtils.closeWindow(win);
+});
