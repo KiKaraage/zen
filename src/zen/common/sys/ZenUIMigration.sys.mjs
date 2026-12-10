@@ -220,6 +220,10 @@ class nsZenUIMigration {
   _migrateV10() {
     const oldMethod = "zen.glance.activation-method";
     let modifiers = "alt";
+    // zen.glance.enabled is deliberately not cleared: it is a live pref
+    // again, so a migrated false must stay false until the user re-enables
+    // Glance themselves. Re-enabling it leaves activation-modifiers as
+    // migrated ("none" here) until the trigger is changed in settings.
     if (!Services.prefs.getBoolPref("zen.glance.enabled", true)) {
       modifiers = "none";
     } else if (Services.prefs.prefHasUserValue(oldMethod)) {
