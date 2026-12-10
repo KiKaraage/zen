@@ -141,6 +141,7 @@ zen-settings-window-glance-description = Glance opens a link in a preview on top
 zen-settings-window-glance-trigger = Open Glance when clicking on links with { $shortcut } held
 zen-settings-window-glance-external-links = Open Glance when clicking on links to other sites
 zen-settings-window-glance-external-links-note = This only affects Essentials and pinned tabs
+zen-settings-window-glance-contextmenu = Use Glance for keyword search & opening image via context menu
 zen-settings-window-space-routing = Choose where links open inside { -brand-short-name }.
 zen-settings-window-space-routing-button = Space Routing…
 
