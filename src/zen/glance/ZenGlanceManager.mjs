@@ -96,7 +96,11 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
    *   Once open, the glance's browser and a promise for its closing, which
    */
   async openDetachedGlance(data) {
-    if (this.#detached || !this.#isGlanceLoadAllowed(data)) {
+    if (
+      !this.isEnabled() ||
+      this.#detached ||
+      !this.#isGlanceLoadAllowed(data)
+    ) {
       return null;
     }
     const host = this.#createDetachedHost();
@@ -519,6 +523,19 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
   }
 
   /**
+   * Check whether Glance is enabled at all.
+   *
+   * `zen.glance.enabled` is the master switch: when it is false, no
+   * `zen.glance.*` sub-pref may open a glance. Closing an already open
+   * glance stays available regardless.
+   *
+   * @returns {boolean} Whether Glance is enabled
+   */
+  isEnabled() {
+    return Services.prefs.getBoolPref("zen.glance.enabled", true);
+  }
+
+  /**
    * Check whether a glance load is permitted for its triggering principal.
    *
    * @param {object} data - Glance data including URL and triggeringPrincipal
@@ -548,6 +565,10 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
    * @param {Tab} ownerTab - The tab that owns this glance
    */
   openGlance(data, existingTab = null, ownerTab = null) {
+    if (!this.isEnabled()) {
+      return Promise.resolve(null);
+    }
+
     if (gZenVerticalTabsManager.hidesTabsToolbar) {
       if (!existingTab && this.#isGlanceLoadAllowed(data)) {
         const params = { triggeringPrincipal: data.triggeringPrincipal };
@@ -1806,6 +1827,7 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     const owner = tab.owner;
 
     return (
+      this.isEnabled() &&
       owner &&
       owner.pinned &&
       !owner.hasAttribute("glance-id") &&
@@ -1983,6 +2005,10 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
    * @param {Event} event - The bookmark click event
    */
   openGlanceForBookmark(event) {
+    if (!this.isEnabled()) {
+      return;
+    }
+
     const activationMethod = Services.prefs.getStringPref(
       "zen.glance.activation-modifiers",
       "shift"
@@ -2196,9 +2222,12 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
    * @returns {boolean} True if enabled
    */
   #isGlanceEnabledForSearch() {
-    return Services.prefs.getBoolPref(
-      "zen.glance.enable-contextmenu-search",
-      true
+    return (
+      this.isEnabled() &&
+      Services.prefs.getBoolPref(
+        "zen.glance.enable-contextmenu-search",
+        true
+      )
     );
   }
 
