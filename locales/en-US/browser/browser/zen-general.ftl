@@ -238,6 +238,10 @@ zen-open-link-in-glance =
     .label = Open Link in Glance
     .accesskey = G
 
+zen-open-image-in-glance =
+    .label = Open Image in Glance
+    .accesskey = I
+
 zen-sidebar-notification-updated-heading = Update Complete!
 
 # See ZenSidebarNotification.mjs to see how these would be used

@@ -12,3 +12,24 @@ index a9173d534626f18adcbfe570cbcdc0cd929cc31d..e09340242048a21ce6b3bd4d26bedc60
      this.showHideSeparators(aXulMenu);
      if (!aXulMenu.showHideSeparators) {
        // Set the showHideSeparators function on the menu itself so that
+@@ -752,6 +752,20 @@
+       "context-viewimage",
+       (showViewImage || showBGImage) && !isImageOnlyProtocol
+     );
++
++    const zenGlanceForImage = Services.prefs.getBoolPref(
++      "zen.glance.enable-contextmenu-search",
++      true
++    );
++    this.showItem(
++      "context-zenOpenImageInGlance",
++      zenGlanceForImage &&
++        (showViewImage || showBGImage) &&
++        !isImageOnlyProtocol
++    );
++    if (zenGlanceForImage) {
++      this.showItem("context-viewimage", false);
++    }
+ 
+     // Save image depends on having loaded its content.
+     this.showItem(

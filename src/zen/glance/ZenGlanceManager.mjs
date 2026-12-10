@@ -235,6 +235,16 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     document
       .getElementById("context-sep-open")
       .insertAdjacentElement("beforebegin", menuitem);
+
+    const imageMenuItem = document.createXULElement("menuitem");
+    imageMenuItem.setAttribute("id", "context-zenOpenImageInGlance");
+    imageMenuItem.setAttribute("hidden", "true");
+    imageMenuItem.setAttribute("data-l10n-id", "zen-open-image-in-glance");
+    imageMenuItem.addEventListener("command", () => this.openGlanceForImage());
+
+    document
+      .getElementById("context-viewimage")
+      ?.insertAdjacentElement("beforebegin", imageMenuItem);
   }
 
   /**
@@ -365,7 +375,7 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
    * @returns {object} Tab options
    */
   #createTabOptions(currentTab, data) {
-    return {
+    const options = {
       userContextId: currentTab.getAttribute("usercontextid") || "",
       skipBackgroundNotify: true,
       insertTab: true,
@@ -375,6 +385,18 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
       triggeringPrincipal: data.triggeringPrincipal,
       skipRoute: true,
     };
+    // Forward load options when provided, mirroring stock viewMedia() load
+    for (const field of [
+      "referrerInfo",
+      "forceAllowDataURI",
+      "policyContainer",
+      "triggeringRemoteType",
+    ]) {
+      if (data[field]) {
+        options[field] = data[field];
+      }
+    }
+    return options;
   }
 
   /**
@@ -529,6 +551,10 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     if (typeof url !== "string" || !url.length || !triggeringPrincipal) {
       return false;
     }
+    // Forced data: URIs already passed urlSecurityCheck by the caller.
+    if (data.forceAllowDataURI && url.startsWith("data:")) {
+      return true;
+    }
     try {
       Services.scriptSecurityManager.checkLoadURIStrWithPrincipal(
         triggeringPrincipal,
@@ -551,6 +577,16 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     if (gZenVerticalTabsManager.hidesTabsToolbar) {
       if (!existingTab && this.#isGlanceLoadAllowed(data)) {
         const params = { triggeringPrincipal: data.triggeringPrincipal };
+        for (const field of [
+          "referrerInfo",
+          "forceAllowDataURI",
+          "policyContainer",
+          "triggeringRemoteType",
+        ]) {
+          if (data[field]) {
+            params[field] = data[field];
+          }
+        }
         if (window.gZenLittleWindow) {
           return ChromeUtils.importESModule(
             "resource:///modules/zen/littlewindow/ZenLittleWindow.sys.mjs"
@@ -1997,6 +2033,68 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
 
     const data = this.#createGlanceDataFromBookmark(event);
     this.openGlance(data);
+  }
+
+  /**
+   * Function for opening glance on image/background/canvas
+   * from context menu, mirroring stock viewMedia() load options.
+   */
+  async openGlanceForImage() {
+    if (
+      !Services.prefs.getBoolPref("zen.glance.enable-contextmenu-search", true)
+    ) {
+      return;
+    }
+
+    const contextMenu = window.gContextMenu;
+    if (!contextMenu) {
+      return;
+    }
+
+    try {
+      const systemPrincipal =
+        Services.scriptSecurityManager.getSystemPrincipal();
+
+      if (contextMenu.onCanvas) {
+        const blobURL = await contextMenu.actor.canvasToBlobURL(
+          contextMenu.targetIdentifier
+        );
+        if (!ChromeUtils.isBlobURLValid(contextMenu.principal, blobURL)) {
+          return;
+        }
+        await this.openGlance({
+          url: blobURL,
+          triggeringPrincipal: systemPrincipal,
+          referrerInfo: contextMenu.contentData?.referrerInfo,
+        });
+        return;
+      }
+
+      const url = contextMenu.mediaURL;
+      if (!url) {
+        return;
+      }
+
+      const principal = url.startsWith("resource://content-accessible/")
+        ? systemPrincipal
+        : contextMenu.principal;
+      window.urlSecurityCheck(
+        url,
+        principal,
+        Ci.nsIScriptSecurityManager.DISALLOW_SCRIPT
+      );
+
+      await this.openGlance({
+        url,
+        triggeringPrincipal: principal,
+        referrerInfo: contextMenu.contentData?.referrerInfo,
+        forceAllowDataURI: true,
+        policyContainer: contextMenu.policyContainer,
+        triggeringRemoteType: contextMenu.remoteType,
+      });
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   /**
