@@ -22,6 +22,7 @@ const LINK_ACTIONS = [
   {
     message: "ZenContentHandler:OpenGlance",
     modifiersPref: "zen.glance.activation-modifiers",
+    enabledPref: "zen.glance.enabled",
   },
   {
     message: "ZenContentHandler:OpenSplit",
@@ -65,12 +66,21 @@ export class ZenContentHandlerChild extends JSWindowActorChild {
   }
 
   #actionForEvent(event) {
-    return LINK_ACTIONS.find(action =>
-      modifiersMatch(
+    return LINK_ACTIONS.find(action => {
+      // A disabled feature must not claim the click: on_click prevents
+      // the default action after a match, so skipping the match here is
+      // what lets the link open normally instead of being swallowed.
+      if (
+        action.enabledPref &&
+        !Services.prefs.getBoolPref(action.enabledPref, true)
+      ) {
+        return false;
+      }
+      return modifiersMatch(
         event,
         Services.prefs.getStringPref(action.modifiersPref, "")
-      )
-    );
+      );
+    });
   }
 
   #sendClickDataToParent(node, originalTarget) {
