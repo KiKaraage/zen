@@ -51,28 +51,37 @@ async function glanceMenuItemHidden(browser) {
   return hidden;
 }
 
-async function dispatchShiftClickOnExampleLink(browser) {
-  return SpecialPowers.spawn(browser, [], () => {
-    const link = content.document.querySelector(
-      'a[href="https://www.iana.org/domains/example"]'
-    );
-    if (!link) {
-      return { found: false, defaultPrevented: null };
-    }
-    let defaultPrevented = null;
+function glanceTabs() {
+  return [...gBrowser.tabs].filter(tab =>
+    tab.hasAttribute("zen-glance-tab")
+  );
+}
+
+// Create our own link on the test-server blank page instead of relying on
+// live example.com markup (pattern from browser_nested_hrefless_links.js).
+// The click listener records whether the event was already claimed
+// (defaultPrevented) by the time it reached the link; "unset" means the
+// listener never ran, i.e. a capture-phase handler claimed the click.
+async function createGlanceLink(browser) {
+  await SpecialPowers.spawn(browser, [], () => {
+    const link = content.document.createElement("a");
+    link.id = "glanceLink";
+    link.href = "https://example.com/target";
+    link.textContent = "target";
+    link.dataset.clickDefaultPrevented = "unset";
     link.addEventListener("click", event => {
-      defaultPrevented = event.defaultPrevented;
+      link.dataset.clickDefaultPrevented = String(event.defaultPrevented);
     });
-    const view = link.ownerDocument.defaultView;
-    link.dispatchEvent(
-      new view.MouseEvent("click", {
-        bubbles: true,
-        cancelable: true,
-        shiftKey: true,
-        button: 0,
-      })
+    content.document.body.appendChild(link);
+  });
+}
+
+async function glanceLinkClickDefaultPrevented(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    return (
+      content.document.getElementById("glanceLink")?.dataset
+        .clickDefaultPrevented ?? "missing"
     );
-    return { found: true, defaultPrevented };
   });
 }
 
@@ -174,18 +183,28 @@ add_task(async function test_Glance_Enabled_ContextMenuItem_Visible() {
 
 add_task(async function test_Glance_Disabled_ShiftClick_Does_Not_Claim_Link() {
   await BrowserTestUtils.withNewTab(
-    { gBrowser, url: "https://example.com/" },
-    async browser => {
-      await BrowserTestUtils.browserLoaded(browser, false);
-      const result = await dispatchShiftClickOnExampleLink(browser);
-      ok(result.found, "example.com should contain its outbound link");
+    "https://example.com/blank_404",
+    async function (browser) {
+      await createGlanceLink(browser);
+      const glanceTabsBefore = glanceTabs();
+      // An unclaimed Shift+click reaches the default action: a new window.
+      const openedWindow = BrowserTestUtils.waitForNewWindow();
+      await BrowserTestUtils.synthesizeMouseAtCenter(
+        "#glanceLink",
+        { shiftKey: true },
+        browser
+      );
       is(
-        result.defaultPrevented,
-        false,
+        await glanceLinkClickDefaultPrevented(browser),
+        "false",
         "Shift+click must reach the link unclaimed while Glance is disabled"
       );
-      ok(
-        ![...gBrowser.tabs].some(tab => tab.hasAttribute("zen-glance-tab")),
+      const popup = await openedWindow;
+      await popup.gZenStartup.promiseInitialized;
+      await BrowserTestUtils.closeWindow(popup);
+      is(
+        glanceTabs().length,
+        glanceTabsBefore.length,
         "No glance tab should open while Glance is disabled"
       );
     }
@@ -198,25 +217,26 @@ add_task(async function test_Glance_Enabled_ShiftClick_Opens_Glance() {
   });
   try {
     await BrowserTestUtils.withNewTab(
-      { gBrowser, url: "https://example.com/" },
-      async browser => {
-        await BrowserTestUtils.browserLoaded(browser, false);
-        const result = await dispatchShiftClickOnExampleLink(browser);
-        ok(result.found, "example.com should contain its outbound link");
+      "https://example.com/blank_404",
+      async function (browser) {
+        await createGlanceLink(browser);
+        const glanceTabsBefore = new Set(glanceTabs());
+        await BrowserTestUtils.synthesizeMouseAtCenter(
+          "#glanceLink",
+          { shiftKey: true },
+          browser
+        );
         is(
-          result.defaultPrevented,
-          null,
+          await glanceLinkClickDefaultPrevented(browser),
+          "unset",
           "Shift+click must be claimed by Glance while it is enabled"
         );
         await TestUtils.waitForCondition(
-          () =>
-            [...gBrowser.tabs].some(tab =>
-              tab.hasAttribute("zen-glance-tab")
-            ),
+          () => glanceTabs().some(tab => !glanceTabsBefore.has(tab)),
           "Shift+click should open a glance while zen.glance.enabled is true"
         );
-        const glanceTab = [...gBrowser.tabs].find(tab =>
-          tab.hasAttribute("zen-glance-tab")
+        const glanceTab = glanceTabs().find(
+          tab => !glanceTabsBefore.has(tab)
         );
         BrowserTestUtils.removeTab(glanceTab);
       }
