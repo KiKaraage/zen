@@ -50,6 +50,9 @@
   value: true
 
 # Glance
+- name: services.sync.prefs.sync.zen.glance.enabled
+  value: true
+
 - name: services.sync.prefs.sync.zen.glance.enable-contextmenu-search
   value: true
 
